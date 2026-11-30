@@ -1,22 +1,11 @@
 /*
  * =========================================================================
- *  ATMOQUANT - ESP32 Firmware (High-Responsiveness)
- *  Version: 3.2.0
+ *  ATMOQUANT - ESP32 Firmware (Render HTTPS Cloud Ready)
+ *  Version: 3.3.0
  * =========================================================================
- * 
- *  HARDWARE WIRING:
- *  ----------------
- *  1. SHT41 Temperature & Humidity Sensor (I2C):
- *     - VCC -> 3.3V
- *     - GND -> GND
- *     - SDA -> GPIO 21 (ESP32 D21)
- *     - SCL -> GPIO 22 (ESP32 D22)
- * 
- *  2. U-blox Neo-6M GPS Module (Serial / UART):
- *     - VCC -> 3.3V or 5V
- *     - GND -> GND
- *     - TX  -> GPIO 26 (ESP32 RX)  [GPS TX connects to ESP32 RX!]
- *     - RX  -> GPIO 25 (ESP32 TX)  [GPS RX connects to ESP32 TX!]
+ *  WIRING:
+ *  - SHT41: SDA -> GPIO 21, SCL -> GPIO 22, VCC -> 3.3V, GND -> GND
+ *  - GPS:   TX  -> GPIO 26, RX  -> GPIO 25, VCC -> 3.3V/5V, GND -> GND
  * =========================================================================
  */
 
@@ -35,18 +24,17 @@ TinyGPSPlus gps;
 const int GPS_RX_PIN = 26; // ESP32 receives from GPS TX
 const int GPS_TX_PIN = 25; // ESP32 transmits to GPS RX
 
-// High responsiveness: transmit every 2500 ms (2.5 seconds)
-const unsigned long INTERVAL_MS = 2500; 
+// Transmission interval: 3000 ms (3 seconds)
+const unsigned long INTERVAL_MS = 3000; 
 
 // Wi-Fi Credentials
 const char* ssid = "ATMOQUANT";
 const char* password = "qkvh8198";
 
 // =========================================================================
-// SERVER URL CONFIGURATION:
-// Your PC's Wi-Fi IP is: 10.119.216.49
+// Server URL pointing to your Render cloud deployment:
 // =========================================================================
-String serverName = "http://10.119.216.49:8000/default.php";
+String serverName = "https://atmoquant.onrender.com/default.php";
 
 HardwareSerial GPS_Serial(1);
 
@@ -74,8 +62,7 @@ void setup() {
   // Connect to Wi-Fi
   connectToWiFi();
 
-  // Instant Boot Ping: Send first packet immediately upon Wi-Fi connection
-  // (Zero latency connection detection!)
+  // Instant Boot Ping
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("Sending immediate boot packet...");
     updateReadings();
@@ -89,7 +76,7 @@ void loop() {
   // Continuously feed GPS serial bytes
   updateGPS();
 
-  // Periodic transmission every INTERVAL_MS (2.5 seconds)
+  // Periodic transmission every 3 seconds
   if (currentMillis - previousMillis >= INTERVAL_MS) {
     previousMillis = currentMillis;
     if (WiFi.status() != WL_CONNECTED) {
@@ -138,20 +125,20 @@ void updateReadings() {
   float latitudeValue = gps.location.isValid() ? gps.location.lat() : 0.0;
   float longitudeValue = gps.location.isValid() ? gps.location.lng() : 0.0;
 
-  // Format Date (YYYY-MM-DD) with zero padding
+  // Format Date (YYYY-MM-DD)
   char dateBuf[16];
   if (gps.date.isValid() && gps.date.year() >= 2020) {
     snprintf(dateBuf, sizeof(dateBuf), "%04d-%02d-%02d", gps.date.year(), gps.date.month(), gps.date.day());
   } else {
-    snprintf(dateBuf, sizeof(dateBuf), "N/A"); // Server will auto-substitute server date
+    snprintf(dateBuf, sizeof(dateBuf), "N/A"); // Server auto-substitutes current date
   }
 
-  // Format Time (HH:MM:SS) with zero padding
+  // Format Time (HH:MM:SS)
   char timeBuf[16];
   if (gps.time.isValid()) {
     snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d:%02d", gps.time.hour(), gps.time.minute(), gps.time.second());
   } else {
-    snprintf(timeBuf, sizeof(timeBuf), "N/A"); // Server will auto-substitute server time
+    snprintf(timeBuf, sizeof(timeBuf), "N/A"); // Server auto-substitutes current time
   }
 
   Serial.println("----------------------------------------");
@@ -176,18 +163,19 @@ void sendToServer(float temperature, float humidity, float latitude, float longi
                     "&date=" + date +
                     "&time=" + time;
 
-  // Handle HTTPS vs HTTP
+  // IMPORTANT: Keep clients in scope for the entire HTTP request!
+  WiFiClientSecure secureClient;
+  WiFiClient standardClient;
+
   if (serverName.startsWith("https://")) {
-    WiFiClientSecure secureClient;
-    secureClient.setInsecure();
+    secureClient.setInsecure(); // Allows HTTPS on Render/Cloudflare without CA cert file
     http.begin(secureClient, serverName);
   } else {
-    WiFiClient standardClient;
     http.begin(standardClient, serverName);
   }
 
   http.addHeader("Content-Type", "application/x-www-form-urlencoded");
-  http.setTimeout(3000); // 3-second timeout
+  http.setTimeout(5000); // 5-second timeout for cloud networks
 
   int httpCode = http.POST(postData);
 
