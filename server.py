@@ -7,7 +7,13 @@ import csv
 import io
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
+
+# Set Timezone to IST (Indian Standard Time: UTC+5:30)
+IST = timezone(timedelta(hours=5, minutes=30))
+
+def get_now():
+    return datetime.now(IST)
 
 PORT = int(os.environ.get("PORT", 8000))
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +38,47 @@ def init_db():
     c.execute('SELECT COUNT(*) FROM your_table')
     count = c.fetchone()[0]
     if count == 0:
-        print("[DB] Initializing fresh database...")
+        print("[DB] Initializing fresh database with seed demo data...")
+        now = get_now()
+        demo_points = [
+            (22.5726, 88.3639, "Kolkata Central"),
+            (22.5855, 88.4200, "Salt Lake"),
+            (22.5867, 88.4756, "New Town"),
+            (22.5958, 88.2636, "Howrah"),
+            (22.4989, 88.3712, "Jadavpur"),
+            (22.6520, 88.4463, "Airport Area"),
+            (22.5280, 88.3650, "Ballygunge"),
+            (22.5355, 88.3470, "Alipore")
+        ]
+
+        seed_dates = [
+            (now - timedelta(days=4)).strftime("%Y-%m-%d"),
+            (now - timedelta(days=3)).strftime("%Y-%m-%d"),
+            (now - timedelta(days=2)).strftime("%Y-%m-%d"),
+            (now - timedelta(days=1)).strftime("%Y-%m-%d"),
+            now.strftime("%Y-%m-%d"),
+        ]
+
+        records = []
+        for d_idx, d_str in enumerate(seed_dates):
+            base_temp = 27.0 + (d_idx % 4) * 1.5
+            base_hum = 65.0 - (d_idx % 3) * 3.0
+            for hour in range(8, 20, 2):
+                t_str = f"{hour:02d}:00:00"
+                temp = round(base_temp + (hour - 8) * 0.8, 1)
+                hum = round(base_hum - (hour - 8) * 1.2, 1)
+                loc = demo_points[(d_idx * 2 + hour // 2) % len(demo_points)]
+                records.append((d_str, t_str, temp, hum, loc[0], loc[1]))
+
+        curr_date = now.strftime("%Y-%m-%d")
+        curr_time = now.strftime("%H:%M:%S")
+        records.append((curr_date, curr_time, 28.5, 62.0, 22.5726, 88.3639))
+
+        c.executemany('''
+            INSERT INTO your_table (date, time, temperature, humidity, latitude, longitude)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', records)
+        conn.commit()
     conn.close()
 
 class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
@@ -87,8 +133,8 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
                 if row and row['date'] and row['time']:
                     try:
                         last_dt = datetime.strptime(f"{row['date']} {row['time']}", "%Y-%m-%d %H:%M:%S")
-                        diff = abs((datetime.now() - last_dt).total_seconds())
-                        # Responsive threshold: within last 30 seconds means device is actively transmitting
+                        now_ist = get_now().replace(tzinfo=None)
+                        diff = abs((now_ist - last_dt).total_seconds())
                         if diff <= 30:
                             status = "online"
                     except Exception:
@@ -196,8 +242,8 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
                 date_val = post_params.get('date', [None])[0]
                 time_val = post_params.get('time', [None])[0]
 
-                # Fallback if GPS hasn't locked satellite coordinates yet
-                now = datetime.now()
+                # Fallback to current Indian Standard Time (IST) if GPS has not locked yet
+                now = get_now()
                 if not date_val or date_val.strip() == 'N/A':
                     date_val = now.strftime("%Y-%m-%d")
                 if not time_val or time_val.strip() == 'N/A':
@@ -249,7 +295,7 @@ def run():
     init_db()
     with socketserver.TCPServer(("", PORT), AtmoquantHandler) as httpd:
         print("=" * 60)
-        print(f"  ATMOQUANT Production Server Running on Port {PORT}")
+        print(f"  ATMOQUANT Production Server Running on Port {PORT} (IST Timezone)")
         print("=" * 60)
         try:
             httpd.serve_forever()

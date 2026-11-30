@@ -133,12 +133,21 @@ void updateReadings() {
     snprintf(dateBuf, sizeof(dateBuf), "N/A"); // Server auto-substitutes current date
   }
 
-  // Format Time (HH:MM:SS)
+  // Format Time (Indian Standard Time: UTC + 5:30)
   char timeBuf[16];
   if (gps.time.isValid()) {
-    snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d:%02d", gps.time.hour(), gps.time.minute(), gps.time.second());
+    int hour = gps.time.hour();
+    int minute = gps.time.minute();
+    int second = gps.time.second();
+    minute += 30;
+    if (minute >= 60) {
+      minute -= 60;
+      hour += 1;
+    }
+    hour = (hour + 5) % 24;
+    snprintf(timeBuf, sizeof(timeBuf), "%02d:%02d:%02d", hour, minute, second);
   } else {
-    snprintf(timeBuf, sizeof(timeBuf), "N/A"); // Server auto-substitutes current time
+    snprintf(timeBuf, sizeof(timeBuf), "N/A"); // Server auto-substitutes current IST time
   }
 
   Serial.println("----------------------------------------");
