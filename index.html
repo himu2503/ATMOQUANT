@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ATMOQUANT</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        nav {
+            background-color: #0033cc;
+            color: #fff;
+            padding: 10px;
+            text-align: center;
+        }
+        nav h1 {
+            margin: 0;
+            font-size: 1.5em;
+            color: #fff;
+        }
+        nav a {
+            color: #fff;
+            text-decoration: none;
+            padding: 10px 15px;
+            display: inline-block;
+        }
+        nav a:hover {
+            background-color: #0056b3;
+        }
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 1; 
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            overflow: auto; 
+            background-color: rgba(0,0,0,0.4); 
+            padding-top: 60px; 
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 5% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%; 
+            max-width: 400px;
+            border-radius: 8px;
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .close:hover,
+        .close:focus {
+            color: black;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .button-container {
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .button-container button {
+            padding: 10px 18px;
+            border-radius: 5px;
+            border: none;
+            color: #fff;
+            cursor: pointer;
+            font-size: 15px;
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <h1>ATMOQUANT</h1>
+        <a href="index.html">Home</a>
+        <a href="plot_data.html">Graphs</a>
+        <a href="map_plot.html">Map</a>
+        <a href="class_wise_plot.html">Class</a>
+    </nav>
+
+    <div class="container">
+        <h1>ATMOQUANT Dx3.0.5</h1>
+        
+        <!-- Hardware connection status indicator -->
+        <div id="connection-status">
+            <span id="connection-indicator"></span> 
+            <span id="connection-text">Checking connection...</span>
+        </div>
+        
+        <div id="data-container">
+            <p><strong>Date:</strong> <span id="date"></span></p>
+            <p><strong>Time:</strong> <span id="time"></span></p>
+            <p><strong>Temperature:</strong> <span id="temperature"></span></p>
+            <p><strong>Humidity:</strong> <span id="humidity"></span></p>
+            <p><strong>Latitude:</strong> <span id="latitude"></span></p>
+            <p><strong>Longitude:</strong> <span id="longitude"></span></p>
+        </div>
+        
+        <div class="button-container">
+            <button onclick="downloadCSV()" style="background-color: #007bff;">Download Data</button>
+            <button onclick="openModal()" style="background-color: #dc3545;">Delete All Data</button>
+        </div>
+    </div>
+
+    <!-- The Modal -->
+    <div id="securityModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2>Enter Security Key</h2>
+            <input type="text" id="securityKey" placeholder="Enter security key" style="width: 100%; padding: 8px; margin: 10px 0; box-sizing: border-box;">
+            <button onclick="validateKey()" style="background-color: #007bff; color: #fff; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer;">Submit</button>
+            <p id="modalMessage" style="color: red; margin-top: 10px;"></p>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
