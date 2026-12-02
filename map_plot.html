@@ -3,140 +3,61 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ATMOQUANT Map Visualization</title>
+    <title>ATMOQUANT - Map</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 0;
-            background-color: #f4f4f9;
-            color: #333;
-        }
-        header {
-            background-color: #0033cc;
-            color: #fff;
-            padding: 10px 0;
-            text-align: center;
-        }
-        header h1 {
-            margin: 0;
-            font-size: 1.5em;
-            color: #fff;
-        }
-        nav {
-            background-color: #0033cc;
-            color: #fff;
-            padding: 10px;
-            text-align: center;
-        }
-        nav a {
-            color: #fff;
-            text-decoration: none;
-            padding: 10px 15px;
-            display: inline-block;
-            font-size: 1.2em;
-        }
-        nav a:hover {
-            background-color: #0056b3;
-        }
-        .container {
-            width: 90%;
-            max-width: 1200px;
-            margin: 20px auto;
-            padding: 20px;
-            box-sizing: border-box;
-        }
-        .map-box {
-            border: 2px solid #ddd;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-        }
-        #map {
-            height: 60vh;
-            width: 100%;
-        }
-        .date-filters {
-            margin-bottom: 20px;
-            text-align: center;
-        }
-        .date-filters label {
-            margin: 0 10px;
-            font-size: 1rem;
-        }
-        .date-filters input[type="date"] {
-            margin: 0 10px;
-            padding: 10px;
-            font-size: 1rem;
-        }
-        .date-filters button {
-            padding: 10px 20px;
-            font-size: 1rem;
-            color: #fff;
-            background-color: #007bff;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            margin-left: 10px;
-        }
-        .date-filters button:hover {
-            background-color: #0056b3;
-        }
-        @media (min-width: 768px) {
-            #map {
-                height: 70vh;
-            }
-            header h1 {
-                font-size: 2.2rem;
-            }
-        }
-        @media (min-width: 1024px) {
-            #map {
-                height: 75vh;
-            }
-            header h1 {
-                font-size: 2.5rem;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="style.css">
+    <script src="theme.js"></script>
 </head>
 <body>
-    <header>
-        <h1>ATMOQUANT Data Visualization</h1>
-    </header>
-    <nav>
-        <a href="index.html">Home</a>
-        <a href="plot_data.html">Graphs</a>
-        <a href="map_plot.html">Map</a>
-        <a href="class_wise_plot.html">Class</a>
-    </nav>
-    <div class="container">
-        <div class="date-filters">
-            <label for="start-date">Start Date:</label>
-            <input type="date" id="start-date" value="2024-01-01">
-            <label for="end-date">End Date:</label>
-            <input type="date" id="end-date" value="2026-12-31">
-            <button onclick="updateMap()">Update Map</button>
+    <nav class="navbar">
+        <div class="navbar-inner">
+            <a href="index.html" class="brand">
+                <span class="brand-title">ATMOQUANT</span>
+                <span class="brand-badge">Dx3.0.5</span>
+            </a>
+            <div class="nav-links">
+                <a href="index.html">Home</a>
+                <a href="plot_data.html">Graphs</a>
+                <a href="map_plot.html" class="active">Map</a>
+                <a href="class_wise_plot.html">Class</a>
+            </div>
+            <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle dark mode"></button>
         </div>
+    </nav>
+
+    <main class="page-wrapper">
+        <div class="page-header">
+            <h1>GPS Location Map</h1>
+            <p class="page-subtitle">Grouped sensor readings plotted by coordinates</p>
+        </div>
+
+        <div class="controls-bar">
+            <div class="control-group">
+                <label for="start-date">Start Date:</label>
+                <input type="date" id="start-date" value="2024-01-01">
+            </div>
+            <div class="control-group">
+                <label for="end-date">End Date:</label>
+                <input type="date" id="end-date" value="2026-12-31">
+            </div>
+            <button class="btn btn-primary" onclick="updateMap()">Update Map</button>
+        </div>
+
         <div class="map-box">
             <div id="map"></div>
         </div>
-    </div>
+    </main>
 
     <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
     <script src="fetch_map_data.js"></script>
-    
-    <script>
-        // Initialize the map and set its view
-        var map = L.map('map').setView([22.5726, 88.3639], 6); // Centered around region
 
-        // Add OpenStreetMap tiles to the map
+    <script>
+        var map = L.map('map').setView([22.5726, 88.3639], 6);
+
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
 
-        // Function to update the map with data from the selected date range
         function updateMap() {
             var startDate = document.getElementById('start-date').value;
             var endDate = document.getElementById('end-date').value;
@@ -144,7 +65,6 @@
             fetch(`fetch_map_data.php?start_date=${startDate}&end_date=${endDate}`)
             .then(response => response.json())
             .then(data => {
-                // Clear existing markers
                 map.eachLayer(layer => {
                     if (layer instanceof L.Marker) {
                         map.removeLayer(layer);
@@ -156,7 +76,6 @@
                     return;
                 }
 
-                // Group data by coordinates
                 var groupedData = {};
                 var bounds = [];
                 data.forEach(item => {
@@ -172,11 +91,10 @@
                     bounds.push([lat, lng]);
                 });
 
-                // Add markers to the map
                 Object.keys(groupedData).forEach(coordKey => {
                     var items = groupedData[coordKey];
                     var [lat, lng] = coordKey.split(',').map(Number);
-                    var popupText = items.map(item => 
+                    var popupText = items.map(item =>
                         `<strong>Date:</strong> ${item.date}<br><strong>Time:</strong> ${item.time}<br><strong>Temperature:</strong> ${item.temperature} °C<br><strong>Humidity:</strong> ${item.humidity} %`
                     ).join('<hr>');
 
@@ -192,7 +110,6 @@
             .catch(error => console.error('Error fetching map data:', error));
         }
 
-        // Initial load of the map
         updateMap();
     </script>
 </body>

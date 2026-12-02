@@ -3,97 +3,54 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Plot Data</title>
+    <title>ATMOQUANT - Graphs</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="theme.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            margin: 0;
-            padding: 20px;
-            background-color: #f4f4f4;
-        }
-
-        h1 {
-            font-size: 24px;
-            color: #333;
-            margin-bottom: 20px;
-            text-align: center;
-        }
-
-        nav {
-            background-color: #0033cc;
-            color: #fff;
-            padding: 10px;
-            text-align: center;
-            width: 100%;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            margin-bottom: 20px;
-        }
-        nav h1 {
-            margin: 0;
-            font-size: 1.5em;
-            color: #fff;
-        }
-        nav a {
-            color: #fff;
-            text-decoration: none;
-            padding: 10px 15px;
-            display: inline-block;
-        }
-        nav a:hover {
-            background-color: #0056b3;
-        }
-
-        select {
-            margin-bottom: 10px;
-            padding: 8px;
-            font-size: 16px;
-        }
-
-        #datePickerContainer {
-            margin-bottom: 20px;
-        }
-
-        #chartContainer {
-            border: 2px solid #ddd;
-            border-radius: 8px;
-            padding: 15px;
-            width: 100%;
-            max-width: 800px;
-            height: 400px;
-            background-color: #fff;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-        }
-
-        canvas {
-            width: 100% !important;
-            height: 100% !important;
-        }
-    </style>
 </head>
 <body>
-    <nav>
-        <h1>ATMOQUANT Dx3.0.5 Data Visualization</h1>
-        <a href="index.html">Home</a>
-        <a href="plot_data.html">Graphs</a>
-        <a href="map_plot.html">Map</a>
-        <a href="class_wise_plot.html">Class</a>
+    <nav class="navbar">
+        <div class="navbar-inner">
+            <a href="index.html" class="brand">
+                <span class="brand-title">ATMOQUANT</span>
+                <span class="brand-badge">Dx3.0.5</span>
+            </a>
+            <div class="nav-links">
+                <a href="index.html">Home</a>
+                <a href="plot_data.html" class="active">Graphs</a>
+                <a href="map_plot.html">Map</a>
+                <a href="class_wise_plot.html">Class</a>
+            </div>
+            <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle dark mode"></button>
+        </div>
     </nav>
-    <h1>ATMOQUANT Dx3.0.5 Data Visualization</h1>
-    <select id="plotType">
-        <option value="datewise">Date-wise</option>
-        <option value="timewise">Time-wise</option>
-    </select>
-    <div id="datePickerContainer" style="display: none;">
-        <input type="date" id="datePicker">
-    </div>
-    <div id="chartContainer">
-        <canvas id="dataChart"></canvas>
-    </div>
+
+    <main class="page-wrapper">
+        <div class="page-header">
+            <h1>Temperature &amp; Humidity Trends</h1>
+            <p class="page-subtitle">View daily averages or minute-by-minute telemetry</p>
+        </div>
+
+        <div class="controls-bar">
+            <div class="control-group">
+                <label for="plotType">View Mode:</label>
+                <select id="plotType">
+                    <option value="datewise">Date-wise</option>
+                    <option value="timewise">Time-wise</option>
+                </select>
+            </div>
+            <div id="datePickerContainer" class="control-group" style="display: none;">
+                <label for="datePicker">Select Date:</label>
+                <input type="date" id="datePicker">
+            </div>
+        </div>
+
+        <div id="chartContainer">
+            <canvas id="dataChart"></canvas>
+        </div>
+    </main>
+
     <script src="plot_data.js"></script>
 </body>
 </html>

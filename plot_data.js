@@ -2,11 +2,21 @@ document.addEventListener("DOMContentLoaded", () => {
     const plotTypeSelect = document.getElementById("plotType");
     const datePickerContainer = document.getElementById("datePickerContainer");
     const datePicker = document.getElementById("datePicker");
-    let myChart = null; // Initialize myChart as null
+    let myChart = null;
+    let lastData = null;
+    let lastPlotType = "datewise";
+
+    function getChartThemeColors() {
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        return {
+            textColor: isDark ? "#cbd5e1" : "#334155",
+            gridColor: isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.08)"
+        };
+    }
 
     plotTypeSelect.addEventListener("change", async (event) => {
         const plotType = event.target.value;
-        datePickerContainer.style.display = plotType === "timewise" ? "block" : "none";
+        datePickerContainer.style.display = plotType === "timewise" ? "flex" : "none";
         if (plotType === "timewise" && !datePicker.value) {
             datePicker.value = new Date().toISOString().split('T')[0];
         }
@@ -22,13 +32,27 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    window.addEventListener("themechange", () => {
+        if (myChart && lastData) {
+            const colors = getChartThemeColors();
+            myChart.options.plugins.legend.labels.color = colors.textColor;
+            myChart.options.scales.x.ticks.color = colors.textColor;
+            myChart.options.scales.x.grid.color = colors.gridColor;
+            myChart.options.scales.y.ticks.color = colors.textColor;
+            myChart.options.scales.y.grid.color = colors.gridColor;
+            myChart.update();
+        }
+    });
+
     // Initial load on page open
     fetchData('datewise').then(data => createChart(data, 'datewise'));
 
     function createChart(data, plotType) {
+        lastData = data;
+        lastPlotType = plotType;
         const ctx = document.getElementById('dataChart').getContext('2d');
+        const colors = getChartThemeColors();
 
-        // Destroy the previous chart instance if it exists
         if (myChart) {
             myChart.destroy();
         }
@@ -39,17 +63,21 @@ document.addEventListener("DOMContentLoaded", () => {
                 {
                     label: 'Temperature (°C)',
                     data: data.temperatures,
-                    borderColor: 'rgba(255, 99, 132, 1)',
-                    backgroundColor: 'rgba(255, 99, 132, 0.2)',
-                    borderWidth: 2,
+                    borderColor: '#f43f5e',
+                    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+                    borderWidth: 2.5,
+                    tension: 0.25,
+                    pointRadius: 3,
                     fill: false
                 },
                 {
                     label: 'Humidity (%)',
                     data: data.humidities,
-                    borderColor: 'rgba(54, 162, 235, 1)',
-                    backgroundColor: 'rgba(54, 162, 235, 0.2)',
-                    borderWidth: 2,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                    borderWidth: 2.5,
+                    tension: 0.25,
+                    pointRadius: 3,
                     fill: false
                 }
             ]
@@ -58,6 +86,14 @@ document.addEventListener("DOMContentLoaded", () => {
         const chartOptions = {
             responsive: true,
             maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    labels: {
+                        color: colors.textColor,
+                        font: { size: 13, weight: '600' }
+                    }
+                }
+            },
             scales: {
                 x: {
                     type: plotType === 'datewise' ? 'category' : 'time',
@@ -66,12 +102,22 @@ document.addEventListener("DOMContentLoaded", () => {
                         tooltipFormat: 'll HH:mm'
                     },
                     ticks: {
+                        color: colors.textColor,
                         maxRotation: 45,
-                        minRotation: 30
+                        minRotation: 25
+                    },
+                    grid: {
+                        color: colors.gridColor
                     }
                 },
                 y: {
-                    beginAtZero: true
+                    beginAtZero: true,
+                    ticks: {
+                        color: colors.textColor
+                    },
+                    grid: {
+                        color: colors.gridColor
+                    }
                 }
             }
         };
@@ -89,11 +135,9 @@ async function fetchData(plotType, date = '') {
         const url = plotType === 'datewise' ? 'fetch_datewise_data.php' : `fetch_timewise_data.php?date=${encodeURIComponent(date)}`;
         const response = await fetch(url);
         if (!response.ok) throw new Error('Network response was not ok');
-        
+
         const text = await response.text();
-        console.log('Raw response:', text); // Log raw response for debugging
         const data = JSON.parse(text);
-        console.log('Parsed data:', data); // Log parsed data for debugging
         return data;
     } catch (error) {
         console.error('Error fetching data:', error);

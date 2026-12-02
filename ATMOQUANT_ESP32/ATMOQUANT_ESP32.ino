@@ -109,7 +109,9 @@ void connectToWiFi() {
 
 void updateGPS() {
   while (GPS_Serial.available() > 0) {
-    gps.encode(GPS_Serial.read());
+    char c = GPS_Serial.read();
+    Serial.write(c); // Print raw GPS data to Serial Monitor
+    gps.encode(c);
   }
 }
 
