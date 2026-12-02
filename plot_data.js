@@ -87,6 +87,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     borderWidth: 2.5,
                     tension: 0.25,
                     pointRadius: 3,
+                    pointHoverRadius: 5,
+                    spanGaps: false,
                     fill: false
                 },
                 {
@@ -97,6 +99,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     borderWidth: 2.5,
                     tension: 0.25,
                     pointRadius: 3,
+                    pointHoverRadius: 5,
+                    spanGaps: false,
                     fill: false
                 }
             ]

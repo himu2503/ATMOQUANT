@@ -144,41 +144,67 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
 
             elif path == '/fetch_datewise_data.php':
                 range_param = query.get('range', ['all'])[0].lower()
+                now_ist = get_now()
+                data = {'labels': [], 'temperatures': [], 'humidities': []}
+
                 if range_param == '1d':
-                    cutoff_dt = (get_now() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+                    start_dt = now_ist - timedelta(hours=23)
+                    cutoff_str = start_dt.strftime("%Y-%m-%d %H:00:00")
                     c.execute('''
-                        SELECT substr(date, 6, 5) || ' ' || substr(time, 1, 2) || ':00' as label,
+                        SELECT date || ' ' || substr(time, 1, 2) as hour_key,
                                AVG(temperature) as avg_temp,
                                AVG(humidity) as avg_humid
                         FROM your_table
                         WHERE (date || ' ' || time) >= ?
                         GROUP BY date, substr(time, 1, 2)
-                        ORDER BY date ASC, substr(time, 1, 2) ASC
-                    ''', (cutoff_dt,))
+                    ''', (cutoff_str,))
+                    lookup = {r['hour_key']: r for r in c.fetchall()}
+                    for h in range(24):
+                        slot = start_dt + timedelta(hours=h)
+                        key = slot.strftime("%Y-%m-%d %H")
+                        data['labels'].append(slot.strftime("%m-%d %H:00"))
+                        if key in lookup:
+                            r = lookup[key]
+                            data['temperatures'].append(round(r['avg_temp'], 2) if r['avg_temp'] is not None else None)
+                            data['humidities'].append(round(r['avg_humid'], 2) if r['avg_humid'] is not None else None)
+                        else:
+                            data['temperatures'].append(None)
+                            data['humidities'].append(None)
                 else:
-                    days_map = {'1m': 30, '6m': 180, '1y': 365}
+                    days_map = {'1w': 7, '1m': 30, '6m': 180, '1y': 365}
                     if range_param in days_map:
-                        cutoff_date = (get_now() - timedelta(days=days_map[range_param])).strftime("%Y-%m-%d")
+                        num_days = days_map[range_param]
+                        start_date = (now_ist - timedelta(days=num_days - 1)).date()
+                        cutoff_date = start_date.strftime("%Y-%m-%d")
                         c.execute('''
-                            SELECT date as label, AVG(temperature) as avg_temp, AVG(humidity) as avg_humid
+                            SELECT date, AVG(temperature) as avg_temp, AVG(humidity) as avg_humid
                             FROM your_table
                             WHERE date >= ?
                             GROUP BY date
-                            ORDER BY date ASC
                         ''', (cutoff_date,))
+                        lookup = {r['date']: r for r in c.fetchall()}
+                        for d in range(num_days):
+                            day_str = (start_date + timedelta(days=d)).strftime("%Y-%m-%d")
+                            data['labels'].append(day_str)
+                            if day_str in lookup:
+                                r = lookup[day_str]
+                                data['temperatures'].append(round(r['avg_temp'], 2) if r['avg_temp'] is not None else None)
+                                data['humidities'].append(round(r['avg_humid'], 2) if r['avg_humid'] is not None else None)
+                            else:
+                                data['temperatures'].append(None)
+                                data['humidities'].append(None)
                     else:
                         c.execute('''
-                            SELECT date as label, AVG(temperature) as avg_temp, AVG(humidity) as avg_humid
+                            SELECT date, AVG(temperature) as avg_temp, AVG(humidity) as avg_humid
                             FROM your_table
                             GROUP BY date
                             ORDER BY date ASC
                         ''')
-                rows = c.fetchall()
-                data = {'labels': [], 'temperatures': [], 'humidities': []}
-                for r in rows:
-                    data['labels'].append(r['label'])
-                    data['temperatures'].append(round(r['avg_temp'], 2) if r['avg_temp'] is not None else 0)
-                    data['humidities'].append(round(r['avg_humid'], 2) if r['avg_humid'] is not None else 0)
+                        for r in c.fetchall():
+                            data['labels'].append(r['date'])
+                            data['temperatures'].append(round(r['avg_temp'], 2) if r['avg_temp'] is not None else None)
+                            data['humidities'].append(round(r['avg_humid'], 2) if r['avg_humid'] is not None else None)
+
                 self.send_response(200)
                 self.end_headers_with_cors()
                 self.wfile.write(json.dumps(data).encode('utf-8'))
