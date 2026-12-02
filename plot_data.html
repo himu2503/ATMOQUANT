@@ -40,6 +40,16 @@
                     <option value="timewise">Time-wise</option>
                 </select>
             </div>
+            <div id="dateRangeContainer" class="control-group">
+                <label>Range:</label>
+                <div class="range-pills" role="group" aria-label="Date range">
+                    <button type="button" class="range-pill" data-range="1d">1 Day</button>
+                    <button type="button" class="range-pill" data-range="1m">1 Month</button>
+                    <button type="button" class="range-pill" data-range="6m">6 Months</button>
+                    <button type="button" class="range-pill" data-range="1y">1 Year</button>
+                    <button type="button" class="range-pill active" data-range="all">All Time</button>
+                </div>
+            </div>
             <div id="datePickerContainer" class="control-group" style="display: none;">
                 <label for="datePicker">Select Date:</label>
                 <input type="date" id="datePicker">

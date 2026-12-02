@@ -357,6 +357,35 @@ body {
     color: var(--text-muted);
 }
 
+.range-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.range-pill {
+    background-color: var(--surface-alt);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.range-pill:hover {
+    color: var(--text);
+    border-color: var(--primary);
+}
+
+.range-pill.active {
+    background-color: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+}
+
 input[type="date"],
 input[type="text"],
 input[type="password"],

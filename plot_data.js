@@ -1,7 +1,10 @@
 document.addEventListener("DOMContentLoaded", () => {
     const plotTypeSelect = document.getElementById("plotType");
+    const dateRangeContainer = document.getElementById("dateRangeContainer");
     const datePickerContainer = document.getElementById("datePickerContainer");
     const datePicker = document.getElementById("datePicker");
+    const rangeButtons = document.querySelectorAll(".range-pill");
+    let selectedRange = "all";
     let myChart = null;
     let lastData = null;
     let lastPlotType = "datewise";
@@ -16,18 +19,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
     plotTypeSelect.addEventListener("change", async (event) => {
         const plotType = event.target.value;
-        datePickerContainer.style.display = plotType === "timewise" ? "flex" : "none";
-        if (plotType === "timewise" && !datePicker.value) {
+        const isTimewise = plotType === "timewise";
+        datePickerContainer.style.display = isTimewise ? "flex" : "none";
+        if (dateRangeContainer) {
+            dateRangeContainer.style.display = isTimewise ? "none" : "flex";
+        }
+        if (isTimewise && !datePicker.value) {
             datePicker.value = new Date().toISOString().split('T')[0];
         }
-        const date = plotType === "timewise" ? datePicker.value : '';
-        const data = await fetchData(plotType, date);
+        const date = isTimewise ? datePicker.value : '';
+        const data = await fetchData(plotType, date, selectedRange);
         createChart(data, plotType);
+    });
+
+    rangeButtons.forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            selectedRange = btn.getAttribute("data-range") || "all";
+            rangeButtons.forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            if (plotTypeSelect.value === "datewise") {
+                const data = await fetchData("datewise", "", selectedRange);
+                createChart(data, "datewise");
+            }
+        });
     });
 
     datePicker.addEventListener("change", async () => {
         if (plotTypeSelect.value === "timewise") {
-            const data = await fetchData('timewise', datePicker.value);
+            const data = await fetchData('timewise', datePicker.value, selectedRange);
             createChart(data, 'timewise');
         }
     });
@@ -45,7 +64,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // Initial load on page open
-    fetchData('datewise').then(data => createChart(data, 'datewise'));
+    fetchData('datewise', '', selectedRange).then(data => createChart(data, 'datewise'));
 
     function createChart(data, plotType) {
         lastData = data;
@@ -130,9 +149,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 });
 
-async function fetchData(plotType, date = '') {
+async function fetchData(plotType, date = '', range = 'all') {
     try {
-        const url = plotType === 'datewise' ? 'fetch_datewise_data.php' : `fetch_timewise_data.php?date=${encodeURIComponent(date)}`;
+        const url = plotType === 'datewise'
+            ? `fetch_datewise_data.php?range=${encodeURIComponent(range)}`
+            : `fetch_timewise_data.php?date=${encodeURIComponent(date)}`;
         const response = await fetch(url);
         if (!response.ok) throw new Error('Network response was not ok');
 
