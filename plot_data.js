@@ -1,4 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
+    const deviceSelect = document.getElementById("deviceSelect");
     const plotTypeSelect = document.getElementById("plotType");
     const dateRangeContainer = document.getElementById("dateRangeContainer");
     const datePickerContainer = document.getElementById("datePickerContainer");
@@ -9,12 +10,48 @@ document.addEventListener("DOMContentLoaded", () => {
     let lastData = null;
     let lastPlotType = "datewise";
 
+    function getSelectedDevice() {
+        return deviceSelect ? deviceSelect.value : "all";
+    }
+
+    async function loadDevices() {
+        if (!deviceSelect) return;
+        try {
+            const res = await fetch("fetch_devices.php");
+            const devices = await res.json();
+            const current = deviceSelect.value || "all";
+            deviceSelect.innerHTML = '<option value="all">All Devices</option>';
+            devices.forEach((dev) => {
+                const opt = document.createElement("option");
+                opt.value = dev.device_id;
+                opt.textContent = dev.device_id;
+                deviceSelect.appendChild(opt);
+            });
+            if ([...deviceSelect.options].some((o) => o.value === current)) {
+                deviceSelect.value = current;
+            }
+        } catch (err) {
+            console.error("Error fetching devices:", err);
+        }
+    }
+
+    async function refreshChart() {
+        const plotType = plotTypeSelect.value;
+        const date = plotType === "timewise" ? datePicker.value : "";
+        const data = await fetchData(plotType, date, selectedRange, getSelectedDevice());
+        createChart(data, plotType);
+    }
+
     function getChartThemeColors() {
         const isDark = document.documentElement.getAttribute("data-theme") === "dark";
         return {
             textColor: isDark ? "#cbd5e1" : "#334155",
             gridColor: isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.08)"
         };
+    }
+
+    if (deviceSelect) {
+        deviceSelect.addEventListener("change", refreshChart);
     }
 
     plotTypeSelect.addEventListener("change", async (event) => {
@@ -27,9 +64,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (isTimewise && !datePicker.value) {
             datePicker.value = new Date().toISOString().split('T')[0];
         }
-        const date = isTimewise ? datePicker.value : '';
-        const data = await fetchData(plotType, date, selectedRange);
-        createChart(data, plotType);
+        await refreshChart();
     });
 
     rangeButtons.forEach((btn) => {
@@ -38,16 +73,14 @@ document.addEventListener("DOMContentLoaded", () => {
             rangeButtons.forEach((b) => b.classList.remove("active"));
             btn.classList.add("active");
             if (plotTypeSelect.value === "datewise") {
-                const data = await fetchData("datewise", "", selectedRange);
-                createChart(data, "datewise");
+                await refreshChart();
             }
         });
     });
 
     datePicker.addEventListener("change", async () => {
         if (plotTypeSelect.value === "timewise") {
-            const data = await fetchData('timewise', datePicker.value, selectedRange);
-            createChart(data, 'timewise');
+            await refreshChart();
         }
     });
 
@@ -64,7 +97,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // Initial load on page open
-    fetchData('datewise', '', selectedRange).then(data => createChart(data, 'datewise'));
+    loadDevices();
+    refreshChart();
 
     function createChart(data, plotType) {
         lastData = data;
@@ -153,11 +187,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 });
 
-async function fetchData(plotType, date = '', range = 'all') {
+async function fetchData(plotType, date = '', range = 'all', deviceId = 'all') {
     try {
+        const devParam = encodeURIComponent(deviceId || 'all');
         const url = plotType === 'datewise'
-            ? `fetch_datewise_data.php?range=${encodeURIComponent(range)}`
-            : `fetch_timewise_data.php?date=${encodeURIComponent(date)}`;
+            ? `fetch_datewise_data.php?range=${encodeURIComponent(range)}&device_id=${devParam}`
+            : `fetch_timewise_data.php?date=${encodeURIComponent(date)}&device_id=${devParam}`;
         const response = await fetch(url);
         if (!response.ok) throw new Error('Network response was not ok');
 

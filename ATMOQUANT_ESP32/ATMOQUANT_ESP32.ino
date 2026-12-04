@@ -27,6 +27,11 @@ const int GPS_TX_PIN = 25; // ESP32 transmits to GPS RX
 // Transmission interval: 3000 ms (3 seconds)
 const unsigned long INTERVAL_MS = 3000; 
 
+// =========================================================================
+// UNIQUE DEVICE ID: Change this for each ESP32! (e.g. "ATMO-01", "ATMO-02")
+// =========================================================================
+const char* deviceId = "ATMO-08";
+
 // Wi-Fi Credentials
 const char* ssid = "ATMOQUANT";
 const char* password = "qkvh8198";
@@ -34,7 +39,7 @@ const char* password = "qkvh8198";
 // =========================================================================
 // Server URL pointing to your Render cloud deployment:
 // =========================================================================
-String serverName = "https://atmoquant.onrender.com/default.php";
+String serverName = "http://10.119.216.49:8000/default.php";
 
 HardwareSerial GPS_Serial(1);
 
@@ -136,8 +141,9 @@ void updateReadings() {
   }
 
   // Format Time (Indian Standard Time: UTC + 5:30)
+  // Only trust GPS time once GPS date/year is valid (avoids 00:00:00 UTC -> 05:30:00 before fix)
   char timeBuf[16];
-  if (gps.time.isValid()) {
+  if (gps.time.isValid() && gps.date.isValid() && gps.date.year() >= 2020) {
     int hour = gps.time.hour();
     int minute = gps.time.minute();
     int second = gps.time.second();
@@ -153,6 +159,7 @@ void updateReadings() {
   }
 
   Serial.println("----------------------------------------");
+  Serial.printf("Device: %s\n", deviceId);
   Serial.printf("Temp: %.2f °C | Humidity: %.2f %%\n", tempValue, humidityValue);
   Serial.printf("Lat: %.6f | Lon: %.6f\n", latitudeValue, longitudeValue);
   Serial.printf("Date: %s | Time: %s\n", dateBuf, timeBuf);
@@ -167,7 +174,8 @@ void sendToServer(float temperature, float humidity, float latitude, float longi
   }
 
   HTTPClient http;
-  String postData = "temperature=" + String(temperature, 2) +
+  String postData = "device_id=" + String(deviceId) +
+                    "&temperature=" + String(temperature, 2) +
                     "&humidity=" + String(humidity, 2) +
                     "&latitude=" + String(latitude, 6) +
                     "&longitude=" + String(longitude, 6) +

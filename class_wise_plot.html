@@ -33,6 +33,12 @@
 
         <div class="controls-bar">
             <div class="control-group">
+                <label for="deviceSelect">Device:</label>
+                <select id="deviceSelect" onchange="updateMap()">
+                    <option value="all">All Devices</option>
+                </select>
+            </div>
+            <div class="control-group">
                 <label for="start-date">Start Date:</label>
                 <input type="date" id="start-date" value="2024-01-01">
             </div>
@@ -123,12 +129,31 @@
             if (el) el.innerHTML = legendContent;
         }
 
+        function loadDevices() {
+            fetch('fetch_devices.php')
+                .then(r => r.json())
+                .then(devices => {
+                    var sel = document.getElementById('deviceSelect');
+                    var current = sel.value || 'all';
+                    sel.innerHTML = '<option value="all">All Devices</option>';
+                    devices.forEach(dev => {
+                        var opt = document.createElement('option');
+                        opt.value = dev.device_id;
+                        opt.textContent = dev.device_id;
+                        sel.appendChild(opt);
+                    });
+                    if ([...sel.options].some(o => o.value === current)) sel.value = current;
+                })
+                .catch(err => console.error('Error loading devices:', err));
+        }
+
         function updateMap() {
             var startDate = document.getElementById('start-date').value;
             var endDate = document.getElementById('end-date').value;
             var selectedClass = document.getElementById('select-class').value;
+            var deviceId = encodeURIComponent(document.getElementById('deviceSelect').value || 'all');
 
-            fetch(`fetch_map_data.php?start_date=${startDate}&end_date=${endDate}`)
+            fetch(`fetch_map_data.php?start_date=${startDate}&end_date=${endDate}&device_id=${deviceId}`)
             .then(response => response.json())
             .then(data => {
                 map.eachLayer(layer => {
@@ -159,7 +184,7 @@
                         opacity: 1,
                         fillOpacity: 0.8
                     }).addTo(map)
-                    .bindPopup(`<strong>Date:</strong> ${point.date}<br><strong>Time:</strong> ${point.time}<br><strong>Temperature:</strong> ${point.temperature} °C<br><strong>Humidity:</strong> ${point.humidity} %`);
+                    .bindPopup(`<strong>Device:</strong> ${point.device_id || 'ATMO-01'}<br><strong>Date:</strong> ${point.date}<br><strong>Time:</strong> ${point.time}<br><strong>Temperature:</strong> ${point.temperature} °C<br><strong>Humidity:</strong> ${point.humidity} %`);
 
                     bounds.push([lat, lng]);
                 });
@@ -179,6 +204,7 @@
         };
         legend.addTo(map);
 
+        loadDevices();
         updateMap();
     </script>
 </body>

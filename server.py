@@ -25,6 +25,7 @@ def init_db():
     c.execute('''
         CREATE TABLE IF NOT EXISTS your_table (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT DEFAULT 'ATMO-01',
             date TEXT,
             time TEXT,
             temperature REAL,
@@ -34,6 +35,14 @@ def init_db():
         )
     ''')
     conn.commit()
+
+    # Migrate existing database if device_id column is missing
+    c.execute('PRAGMA table_info(your_table)')
+    cols = [row[1] for row in c.fetchall()]
+    if 'device_id' not in cols:
+        c.execute("ALTER TABLE your_table ADD COLUMN device_id TEXT DEFAULT 'ATMO-01'")
+        c.execute("UPDATE your_table SET device_id = 'ATMO-01' WHERE device_id IS NULL OR device_id = ''")
+        conn.commit()
 
     c.execute('SELECT COUNT(*) FROM your_table')
     count = c.fetchone()[0]
@@ -85,6 +94,10 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIRECTORY, **kwargs)
 
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate')
+        super().end_headers()
+
     def end_headers_with_cors(self, content_type='application/json'):
         self.send_header('Content-Type', content_type)
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -112,20 +125,60 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
         c = conn.cursor()
 
         try:
-            if path == '/fetch_data.php':
-                c.execute('SELECT * FROM your_table ORDER BY id DESC LIMIT 1')
+            device_id = query.get('device_id', [''])[0].strip()
+            if device_id.lower() == 'all' or not device_id:
+                device_id = None
+
+            if path == '/fetch_devices.php':
+                c.execute('''
+                    SELECT COALESCE(NULLIF(device_id, ''), 'ATMO-01') as dev_id,
+                           MAX(id) as max_id
+                    FROM your_table
+                    GROUP BY dev_id
+                    ORDER BY dev_id ASC
+                ''')
+                dev_rows = c.fetchall()
+                now_ist = get_now().replace(tzinfo=None)
+                devices = []
+                for dr in dev_rows:
+                    c.execute('SELECT date, time FROM your_table WHERE id = ?', (dr['max_id'],))
+                    latest = c.fetchone()
+                    status = "offline"
+                    if latest and latest['date'] and latest['time']:
+                        try:
+                            last_dt = datetime.strptime(f"{latest['date']} {latest['time']}", "%Y-%m-%d %H:%M:%S")
+                            if abs((now_ist - last_dt).total_seconds()) <= 30:
+                                status = "online"
+                        except Exception:
+                            pass
+                    devices.append({"device_id": dr['dev_id'], "status": status})
+                self.send_response(200)
+                self.end_headers_with_cors()
+                self.wfile.write(json.dumps(devices).encode('utf-8'))
+                return
+
+            elif path == '/fetch_data.php':
+                if device_id:
+                    c.execute("SELECT * FROM your_table WHERE COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ? ORDER BY id DESC LIMIT 1", (device_id,))
+                else:
+                    c.execute('SELECT * FROM your_table ORDER BY id DESC LIMIT 1')
                 row = c.fetchone()
                 self.send_response(200)
                 self.end_headers_with_cors()
                 if row:
                     data = dict(row)
+                    if not data.get("device_id"):
+                        data["device_id"] = "ATMO-01"
                 else:
-                    data = {"date": "N/A", "time": "N/A", "temperature": "N/A", "humidity": "N/A", "latitude": "N/A", "longitude": "N/A"}
+                    data = {"device_id": device_id or "N/A", "date": "N/A", "time": "N/A", "temperature": "N/A", "humidity": "N/A", "latitude": "N/A", "longitude": "N/A"}
                 self.wfile.write(json.dumps(data).encode('utf-8'))
                 return
 
             elif path == '/status_check.php':
-                c.execute('SELECT date, time FROM your_table ORDER BY id DESC LIMIT 1')
+                if device_id:
+                    c.execute("SELECT date, time FROM your_table WHERE COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ? ORDER BY id DESC LIMIT 1", (device_id,))
+                else:
+                    c.execute('SELECT date, time FROM your_table ORDER BY id DESC LIMIT 1')
                 row = c.fetchone()
                 self.send_response(200)
                 self.end_headers_with_cors()
@@ -146,18 +199,20 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
                 range_param = query.get('range', ['all'])[0].lower()
                 now_ist = get_now()
                 data = {'labels': [], 'temperatures': [], 'humidities': []}
+                dev_clause = " AND COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ?" if device_id else ""
+                dev_params = (device_id,) if device_id else ()
 
                 if range_param == '1d':
                     start_dt = now_ist - timedelta(hours=23)
                     cutoff_str = start_dt.strftime("%Y-%m-%d %H:00:00")
-                    c.execute('''
+                    c.execute(f'''
                         SELECT date || ' ' || substr(time, 1, 2) as hour_key,
                                AVG(temperature) as avg_temp,
                                AVG(humidity) as avg_humid
                         FROM your_table
-                        WHERE (date || ' ' || time) >= ?
+                        WHERE (date || ' ' || time) >= ?{dev_clause}
                         GROUP BY date, substr(time, 1, 2)
-                    ''', (cutoff_str,))
+                    ''', (cutoff_str,) + dev_params)
                     lookup = {r['hour_key']: r for r in c.fetchall()}
                     for h in range(24):
                         slot = start_dt + timedelta(hours=h)
@@ -176,12 +231,12 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
                         num_days = days_map[range_param]
                         start_date = (now_ist - timedelta(days=num_days - 1)).date()
                         cutoff_date = start_date.strftime("%Y-%m-%d")
-                        c.execute('''
+                        c.execute(f'''
                             SELECT date, AVG(temperature) as avg_temp, AVG(humidity) as avg_humid
                             FROM your_table
-                            WHERE date >= ?
+                            WHERE date >= ?{dev_clause}
                             GROUP BY date
-                        ''', (cutoff_date,))
+                        ''', (cutoff_date,) + dev_params)
                         lookup = {r['date']: r for r in c.fetchall()}
                         for d in range(num_days):
                             day_str = (start_date + timedelta(days=d)).strftime("%Y-%m-%d")
@@ -194,12 +249,14 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
                                 data['temperatures'].append(None)
                                 data['humidities'].append(None)
                     else:
-                        c.execute('''
+                        where_clause = "WHERE COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ?" if device_id else ""
+                        c.execute(f'''
                             SELECT date, AVG(temperature) as avg_temp, AVG(humidity) as avg_humid
                             FROM your_table
+                            {where_clause}
                             GROUP BY date
                             ORDER BY date ASC
-                        ''')
+                        ''', dev_params)
                         for r in c.fetchall():
                             data['labels'].append(r['date'])
                             data['temperatures'].append(round(r['avg_temp'], 2) if r['avg_temp'] is not None else None)
@@ -212,18 +269,23 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
 
             elif path == '/fetch_timewise_data.php':
                 date_filter = query.get('date', [''])[0]
+                dev_clause = " AND COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ?" if device_id else ""
+                dev_params = (device_id,) if device_id else ()
                 if not date_filter:
-                    c.execute('SELECT date FROM your_table ORDER BY date DESC LIMIT 1')
+                    if device_id:
+                        c.execute("SELECT date FROM your_table WHERE COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ? ORDER BY date DESC LIMIT 1", (device_id,))
+                    else:
+                        c.execute('SELECT date FROM your_table ORDER BY date DESC LIMIT 1')
                     latest = c.fetchone()
                     if latest:
                         date_filter = latest['date']
 
-                c.execute('''
+                c.execute(f'''
                     SELECT date, time, temperature, humidity
                     FROM your_table
-                    WHERE date = ?
+                    WHERE date = ?{dev_clause}
                     ORDER BY time ASC
-                ''', (date_filter,))
+                ''', (date_filter,) + dev_params)
                 rows = c.fetchall()
                 data = {'labels': [], 'temperatures': [], 'humidities': []}
                 for r in rows:
@@ -239,12 +301,14 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
             elif path == '/fetch_map_data.php':
                 start_date = query.get('start_date', ['1970-01-01'])[0]
                 end_date = query.get('end_date', ['2100-12-31'])[0]
-                c.execute('''
-                    SELECT date, time, temperature, humidity, latitude, longitude
+                dev_clause = " AND COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ?" if device_id else ""
+                dev_params = (device_id,) if device_id else ()
+                c.execute(f'''
+                    SELECT COALESCE(NULLIF(device_id, ''), 'ATMO-01') as device_id, date, time, temperature, humidity, latitude, longitude
                     FROM your_table
-                    WHERE date BETWEEN ? AND ?
+                    WHERE date BETWEEN ? AND ?{dev_clause}
                     ORDER BY date DESC, time DESC
-                ''', (start_date, end_date))
+                ''', (start_date, end_date) + dev_params)
                 rows = [dict(r) for r in c.fetchall()]
                 self.send_response(200)
                 self.end_headers_with_cors()
@@ -252,13 +316,15 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
                 return
 
             elif path == '/download_csv.php':
-                c.execute('SELECT date, time, temperature, humidity, latitude, longitude FROM your_table ORDER BY date ASC, time ASC')
+                where_clause = "WHERE COALESCE(NULLIF(device_id, ''), 'ATMO-01') = ?" if device_id else ""
+                dev_params = (device_id,) if device_id else ()
+                c.execute(f"SELECT COALESCE(NULLIF(device_id, ''), 'ATMO-01') as device_id, date, time, temperature, humidity, latitude, longitude FROM your_table {where_clause} ORDER BY date ASC, time ASC", dev_params)
                 rows = c.fetchall()
                 output = io.StringIO()
                 writer = csv.writer(output)
-                writer.writerow(['Date', 'Time', 'Temperature', 'Humidity', 'Latitude', 'Longitude'])
+                writer.writerow(['Device ID', 'Date', 'Time', 'Temperature', 'Humidity', 'Latitude', 'Longitude'])
                 for r in rows:
-                    writer.writerow([r['date'], r['time'], r['temperature'], r['humidity'], r['latitude'], r['longitude']])
+                    writer.writerow([r['device_id'], r['date'], r['time'], r['temperature'], r['humidity'], r['latitude'], r['longitude']])
                 csv_bytes = output.getvalue().encode('utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/csv')
@@ -285,6 +351,7 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
 
         try:
             if path == '/default.php':
+                device_id = post_params.get('device_id', ['ATMO-01'])[0].strip() or 'ATMO-01'
                 temp = post_params.get('temperature', [None])[0]
                 hum = post_params.get('humidity', [None])[0]
                 lat = post_params.get('latitude', [None])[0]
@@ -296,15 +363,16 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
                 now = get_now()
                 if not date_val or date_val.strip() == 'N/A':
                     date_val = now.strftime("%Y-%m-%d")
-                if not time_val or time_val.strip() == 'N/A':
+                is_zero_gps = (lat is not None and lon is not None and float(lat) == 0.0 and float(lon) == 0.0)
+                if not time_val or time_val.strip() == 'N/A' or (time_val.strip() == '05:30:00' and is_zero_gps):
                     time_val = now.strftime("%H:%M:%S")
 
                 if temp is not None and hum is not None and lat is not None and lon is not None:
                     try:
                         c.execute('''
-                            INSERT INTO your_table (date, time, temperature, humidity, latitude, longitude)
-                            VALUES (?, ?, ?, ?, ?, ?)
-                        ''', (date_val, time_val, float(temp), float(hum), float(lat), float(lon)))
+                            INSERT INTO your_table (device_id, date, time, temperature, humidity, latitude, longitude)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                        ''', (device_id, date_val, time_val, float(temp), float(hum), float(lat), float(lon)))
                         conn.commit()
                         self.send_response(200)
                         self.end_headers_with_cors('text/plain')
@@ -341,9 +409,13 @@ class AtmoquantHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(404)
         self.end_headers()
 
+class ThreadingHTTPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
 def run():
     init_db()
-    with socketserver.TCPServer(("", PORT), AtmoquantHandler) as httpd:
+    with ThreadingHTTPServer(("", PORT), AtmoquantHandler) as httpd:
         print("=" * 60)
         print(f"  ATMOQUANT Production Server Running on Port {PORT} (IST Timezone)")
         print("=" * 60)

@@ -8,6 +8,34 @@ function closeModal() {
     document.getElementById("securityModal").style.display = "none";
 }
 
+function getSelectedDevice() {
+    const sel = document.getElementById("deviceSelect");
+    return sel ? sel.value : "all";
+}
+
+// Populate device dropdown without losing current selection
+function loadDevices() {
+    const sel = document.getElementById("deviceSelect");
+    if (!sel) return;
+
+    fetch("fetch_devices.php")
+        .then(response => response.json())
+        .then(devices => {
+            const current = sel.value || "all";
+            sel.innerHTML = '<option value="all">All Devices (Latest)</option>';
+            devices.forEach(dev => {
+                const opt = document.createElement("option");
+                opt.value = dev.device_id;
+                opt.textContent = `${dev.device_id} (${dev.status === "online" ? "Online" : "Offline"})`;
+                sel.appendChild(opt);
+            });
+            if ([...sel.options].some(o => o.value === current)) {
+                sel.value = current;
+            }
+        })
+        .catch(error => console.error("Error fetching devices:", error));
+}
+
 // Function to validate the security key and proceed with data deletion
 function validateKey() {
     const securityKey = document.getElementById("securityKey").value;
@@ -35,7 +63,8 @@ function validateKey() {
 
 // Function to check device connection status from the server
 function checkDeviceConnection() {
-    fetch("status_check.php")
+    const deviceId = encodeURIComponent(getSelectedDevice());
+    fetch(`status_check.php?device_id=${deviceId}`)
         .then(response => response.json())
         .then(data => {
             updateConnectionStatus(data.status);
@@ -64,9 +93,12 @@ function updateConnectionStatus(status) {
 
 // Fetch the last updated data from the server and display it
 function loadLatestData() {
-    fetch("fetch_data.php")
+    const deviceId = encodeURIComponent(getSelectedDevice());
+    fetch(`fetch_data.php?device_id=${deviceId}`)
         .then(response => response.json())
         .then(data => {
+            const devEl = document.getElementById("device-id");
+            if (devEl && data.device_id !== undefined) devEl.textContent = data.device_id;
             if (data.date) document.getElementById("date").textContent = data.date;
             if (data.time) document.getElementById("time").textContent = data.time;
             if (data.temperature !== undefined) document.getElementById("temperature").textContent = data.temperature + " °C";
@@ -78,18 +110,30 @@ function loadLatestData() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    // Immediate check on page load
+    loadDevices();
     checkDeviceConnection();
     loadLatestData();
+
+    const sel = document.getElementById("deviceSelect");
+    if (sel) {
+        sel.addEventListener("change", () => {
+            checkDeviceConnection();
+            loadLatestData();
+        });
+    }
 
     // High-responsiveness polling every 1000ms (1 second)
     setInterval(() => {
         checkDeviceConnection();
         loadLatestData();
     }, 1000);
+
+    // Refresh device list every 5 seconds
+    setInterval(loadDevices, 5000);
 });
 
 // Download data in CSV format
 function downloadCSV() {
-    window.location.href = "download_csv.php";
+    const deviceId = encodeURIComponent(getSelectedDevice());
+    window.location.href = `download_csv.php?device_id=${deviceId}`;
 }

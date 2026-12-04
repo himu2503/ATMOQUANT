@@ -31,6 +31,16 @@
                 <p class="page-subtitle">Real-time atmospheric &amp; GPS sensor monitoring</p>
             </div>
 
+            <!-- Device Selector -->
+            <div class="controls-bar" style="margin-bottom: 1.25rem; box-shadow: none; background-color: var(--surface-alt);">
+                <div class="control-group">
+                    <label for="deviceSelect">Device:</label>
+                    <select id="deviceSelect">
+                        <option value="all">All Devices (Latest)</option>
+                    </select>
+                </div>
+            </div>
+
             <!-- Hardware connection status indicator -->
             <div id="connection-status">
                 <span id="connection-indicator"></span>
@@ -38,6 +48,10 @@
             </div>
 
             <div id="data-container" class="metrics-grid">
+                <div class="metric-card">
+                    <span class="metric-label">Device ID</span>
+                    <span class="metric-value" id="device-id">--</span>
+                </div>
                 <div class="metric-card">
                     <span class="metric-label">Date</span>
                     <span class="metric-value" id="date">--</span>
@@ -82,6 +96,6 @@
         </div>
     </div>
 
-    <script src="script.js"></script>
+    <script src="script.js?v=2"></script>
 </body>
 </html>
